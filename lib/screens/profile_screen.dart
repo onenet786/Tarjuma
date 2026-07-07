@@ -5,7 +5,6 @@ import '../constants/app_constants.dart';
 import '../providers/app_state.dart';
 import '../services/auth_service.dart';
 import '../services/storage_service.dart';
-import '../services/ad_service.dart';
 import '../widgets/loading_overlay.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -18,19 +17,16 @@ class ProfileScreen extends StatefulWidget {
 class _ProfileScreenState extends State<ProfileScreen> {
   final AuthService _auth = AuthService();
   final StorageService _storage = StorageService();
-  final AdService _adService = AdService();
   final _phoneController = TextEditingController();
   final _otpController = TextEditingController();
   final _nameController = TextEditingController();
   bool _showOtp = false;
   bool _isLoading = false;
-  bool _isAdLoading = false;
 
   @override
   void initState() {
     super.initState();
     _loadProfile();
-    _adService.loadRewardedAd();
   }
 
   Future<void> _loadProfile() async {
@@ -71,8 +67,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                 const SizedBox(height: 24),
                 _buildStatsRow(appState),
-                const SizedBox(height: 12),
-                _buildEarnCoinsButton(theme, appState),
                 const SizedBox(height: 24),
                 _buildLoginForm(theme, appState),
                 const SizedBox(height: 24),
@@ -208,117 +202,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _otpController.dispose();
     _nameController.dispose();
     super.dispose();
-  }
-
-  Widget _buildEarnCoinsButton(ThemeData theme, AppState appState) {
-    return Card(
-      color: theme.colorScheme.primaryContainer.withValues(alpha: 0.2),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  Icons.video_call,
-                  color: theme.colorScheme.primary,
-                  size: 24,
-                ),
-                const SizedBox(width: 12),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Earn Free Coins',
-                      style: GoogleFonts.notoSans(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                        color: theme.colorScheme.onSurface,
-                      ),
-                    ),
-                    Text(
-                      'Watch a short video to get +10 Coins',
-                      style: GoogleFonts.notoSans(
-                        fontSize: 12,
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            _isAdLoading
-                ? const SizedBox(
-                    width: 24,
-                    height: 24,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : TextButton.icon(
-                    onPressed: () => _playAd(theme, appState),
-                    icon: const Icon(Icons.play_circle_outline),
-                    label: const Text('Watch'),
-                  ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _playAd(ThemeData theme, AppState appState) {
-    if (_adService.isAdLoaded) {
-      _adService.showRewardedAd(
-        onRewardEarned: (amount) async {
-          await appState.addCoins(amount);
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Row(
-                  children: [
-                    const Icon(Icons.monetization_on, color: Colors.amber),
-                    const SizedBox(width: 8),
-                    Text('Congratulations! You earned $amount coins.'),
-                  ],
-                ),
-                backgroundColor: theme.colorScheme.secondary,
-              ),
-            );
-          }
-        },
-        onAdClosed: () {
-          // Preload the next ad
-          _adService.loadRewardedAd();
-        },
-        onAdFailedToShow: () {
-          _showAdFailedMessage();
-        },
-      );
-    } else {
-      setState(() => _isAdLoading = true);
-      _adService.loadRewardedAd(
-        onAdLoaded: () {
-          if (mounted) {
-            setState(() => _isAdLoading = false);
-            _playAd(theme, appState);
-          }
-        },
-        onAdFailedToLoad: () {
-          if (mounted) {
-            setState(() => _isAdLoading = false);
-            _showAdFailedMessage();
-          }
-        },
-      );
-    }
-  }
-
-  void _showAdFailedMessage() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Failed to load ad. Please try again later.'),
-        backgroundColor: Colors.red,
-      ),
-    );
   }
 }
 

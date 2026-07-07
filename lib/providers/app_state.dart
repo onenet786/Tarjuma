@@ -107,6 +107,12 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> deductCoins(int amount) async {
+    _coins = (_coins - amount).clamp(0, 99999999);
+    await _storage.setCoins(_coins);
+    notifyListeners();
+  }
+
   Future<void> updateStreak() async {
     final today = DateTime.now();
     final last = await _storage.getLastLessonDate();

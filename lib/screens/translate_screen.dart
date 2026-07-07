@@ -35,6 +35,16 @@ class _TranslateScreenState extends State<TranslateScreen> {
   bool _playTtsOnNextTranslation = false;
   Timer? _debounceTimer;
 
+  final Map<String, String> _supportedLanguages = {
+    'ur': 'Urdu',
+    'en': 'English',
+    'pa': 'Punjabi',
+    'ps': 'Pashto',
+    'sd': 'Sindhi',
+    'ar': 'Arabic',
+    'tr': 'Turkish',
+  };
+
   @override
   void initState() {
     super.initState();
@@ -89,7 +99,7 @@ class _TranslateScreenState extends State<TranslateScreen> {
 
   Widget _buildLanguageBar(ThemeData theme) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
         color: theme.colorScheme.primaryContainer,
         borderRadius: BorderRadius.circular(16),
@@ -97,9 +107,18 @@ class _TranslateScreenState extends State<TranslateScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
-          _langChip(label: _sourceLang == 'ur' ? 'Urdu' : 'English', active: true),
-          Icon(Icons.arrow_forward, color: theme.colorScheme.primary),
-          _langChip(label: _targetLang == 'ur' ? 'Urdu' : 'English', active: false),
+          GestureDetector(
+            onTap: () => _showLanguageSelector(true),
+            child: _langChip(label: _supportedLanguages[_sourceLang] ?? _sourceLang, active: true),
+          ),
+          IconButton(
+            icon: Icon(Icons.swap_horiz, color: theme.colorScheme.primary),
+            onPressed: _swapLanguages,
+          ),
+          GestureDetector(
+            onTap: () => _showLanguageSelector(false),
+            child: _langChip(label: _supportedLanguages[_targetLang] ?? _targetLang, active: false),
+          ),
         ],
       ),
     );
@@ -109,17 +128,101 @@ class _TranslateScreenState extends State<TranslateScreen> {
     return Chip(
       backgroundColor: active ? AppConstants.primaryColor : Colors.transparent,
       side: BorderSide(color: active ? AppConstants.primaryColor : Colors.grey),
-      label: Text(
-        label,
-        style: GoogleFonts.notoSans(
-          color: active ? Colors.white : Colors.black,
-          fontWeight: FontWeight.bold,
-        ),
+      label: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: GoogleFonts.notoSans(
+              color: active ? Colors.white : Colors.black,
+              fontWeight: FontWeight.bold,
+              fontSize: 13,
+            ),
+          ),
+          const SizedBox(width: 4),
+          Icon(
+            Icons.arrow_drop_down,
+            color: active ? Colors.white : Colors.black,
+            size: 18,
+          ),
+        ],
       ),
     );
   }
 
+  void _showLanguageSelector(bool isSource) {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) {
+        final theme = Theme.of(context);
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(
+                  isSource ? 'Select Source Language' : 'Select Target Language',
+                  style: GoogleFonts.notoSans(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+              ),
+              const Divider(),
+              Expanded(
+                child: ListView(
+                  children: _supportedLanguages.entries.map((entry) {
+                    final isSelected = isSource
+                        ? _sourceLang == entry.key
+                        : _targetLang == entry.key;
+                    return ListTile(
+                      title: Text(
+                        entry.value,
+                        style: GoogleFonts.notoSans(
+                          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                          color: isSelected ? theme.colorScheme.primary : null,
+                        ),
+                      ),
+                      trailing: isSelected
+                          ? Icon(Icons.check, color: theme.colorScheme.primary)
+                          : null,
+                      onTap: () {
+                        setState(() {
+                          if (isSource) {
+                            _sourceLang = entry.key;
+                            if (_sourceLang == _targetLang) {
+                              _targetLang = _supportedLanguages.keys.firstWhere((k) => k != _sourceLang);
+                            }
+                          } else {
+                            _targetLang = entry.key;
+                            if (_targetLang == _sourceLang) {
+                              _sourceLang = _supportedLanguages.keys.firstWhere((k) => k != _targetLang);
+                            }
+                          }
+                          _inputController.clear();
+                          _translatedText = '';
+                          _romanUrdu = '';
+                        });
+                        Navigator.pop(context);
+                      },
+                    );
+                  }).toList(),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   Widget _buildInputCard(ThemeData theme) {
+    final isRtl = _sourceLang == 'ur' || _sourceLang == 'ar' || _sourceLang == 'ps' || _sourceLang == 'sd';
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -134,9 +237,9 @@ class _TranslateScreenState extends State<TranslateScreen> {
             TextField(
               controller: _inputController,
               maxLines: 3,
-              textDirection: _sourceLang == 'ur' ? TextDirection.rtl : TextDirection.ltr,
+              textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
               decoration: InputDecoration(
-                hintText: _sourceLang == 'ur' ? 'اردو میں لکھیں یا بولیں' : 'Type or speak in English',
+                hintText: 'Type or speak in ${_supportedLanguages[_sourceLang] ?? _sourceLang}',
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
               ),
               onChanged: (value) => _sourceText = value,
@@ -226,7 +329,7 @@ class _TranslateScreenState extends State<TranslateScreen> {
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(minimumSize: const Size(0, 48)),
                   onPressed: () => _speech.speak(_translatedText,
-                      language: _targetLang == 'ur' ? 'ur-PK' : 'en-US'),
+                      language: _getTtsLanguageCode(_targetLang)),
                   icon: const Icon(Icons.volume_up),
                   label: const Text('Speak'),
                 ),
@@ -337,7 +440,7 @@ class _TranslateScreenState extends State<TranslateScreen> {
         ),
         const SizedBox(height: 12),
         MicButton(
-          localeId: _sourceLang == 'ur' ? 'ur_PK' : 'en_US',
+          localeId: _getSpeechLanguageCode(_sourceLang),
           onResult: (text) {
             setState(() {
               _inputController.text = text;
@@ -388,7 +491,7 @@ class _TranslateScreenState extends State<TranslateScreen> {
         _isSaved = false;
       });
       if (_isAutoSpeak) {
-        _speech.speak(_translatedText, language: _targetLang == 'ur' ? 'ur-PK' : 'en-US');
+        _speech.speak(_translatedText, language: _getTtsLanguageCode(_targetLang));
       }
     } catch (e) {
       _showError('Translation failed: $e');
@@ -447,13 +550,39 @@ class _TranslateScreenState extends State<TranslateScreen> {
           });
           if (_playTtsOnNextTranslation) {
             _playTtsOnNextTranslation = false;
-            _speech.speak(_translatedText, language: _targetLang == 'ur' ? 'ur-PK' : 'en-US');
+            _speech.speak(_translatedText, language: _getTtsLanguageCode(_targetLang));
           }
         }
       } catch (e) {
         debugPrint('Live translate error: $e');
       }
     });
+  }
+
+  String _getTtsLanguageCode(String lang) {
+    switch (lang) {
+      case 'ur': return 'ur-PK';
+      case 'en': return 'en-US';
+      case 'pa': return 'pa-IN';
+      case 'ps': return 'ps-AF';
+      case 'sd': return 'sd-IN';
+      case 'ar': return 'ar-AE';
+      case 'tr': return 'tr-TR';
+      default: return 'en-US';
+    }
+  }
+
+  String _getSpeechLanguageCode(String lang) {
+    switch (lang) {
+      case 'ur': return 'ur_PK';
+      case 'en': return 'en_US';
+      case 'pa': return 'pa_IN';
+      case 'ps': return 'ps_AF';
+      case 'sd': return 'sd_IN';
+      case 'ar': return 'ar_AE';
+      case 'tr': return 'tr_TR';
+      default: return 'en_US';
+    }
   }
 
   @override

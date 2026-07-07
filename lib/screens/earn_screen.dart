@@ -1,14 +1,69 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../constants/app_constants.dart';
 import '../providers/app_state.dart';
 import 'tasks_screen.dart';
 import 'services_screen.dart';
 import 'products_screen.dart';
+import 'withdraw_screen.dart';
 
-class EarnScreen extends StatelessWidget {
+class EarnScreen extends StatefulWidget {
   const EarnScreen({super.key});
+
+  @override
+  State<EarnScreen> createState() => _EarnScreenState();
+}
+
+class _EarnScreenState extends State<EarnScreen> {
+  bool _canCheckIn = true;
+  bool _loadingCheckIn = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkCheckInStatus();
+  }
+
+  Future<void> _checkCheckInStatus() async {
+    final prefs = await SharedPreferences.getInstance();
+    final lastCheckInStr = prefs.getString('last_daily_check_in');
+    if (lastCheckInStr != null) {
+      final lastCheckIn = DateTime.tryParse(lastCheckInStr);
+      if (lastCheckIn != null) {
+        final difference = DateTime.now().difference(lastCheckIn);
+        if (difference.inHours < 24) {
+          setState(() {
+            _canCheckIn = false;
+            _loadingCheckIn = false;
+          });
+          return;
+        }
+      }
+    }
+    setState(() {
+      _canCheckIn = true;
+      _loadingCheckIn = false;
+    });
+  }
+
+  Future<void> _performCheckIn(AppState appState) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('last_daily_check_in', DateTime.now().toIso8601String());
+    await appState.addCoins(10);
+    setState(() {
+      _canCheckIn = false;
+    });
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Daily reward claimed! +10 Coins added.'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -23,7 +78,9 @@ class EarnScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _buildEarningsHeader(theme, appState),
+              _buildEarningsHeader(context, theme, appState),
+              const SizedBox(height: 12),
+              _buildDailyCheckInCard(theme, appState),
               const SizedBox(height: 20),
               Text(
                 'Choose how to earn',
@@ -81,7 +138,7 @@ class EarnScreen extends StatelessWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'All tasks are verified by partners. Minimum payout is 100 PKR via JazzCash/Easypaisa.',
+                        'All tasks are verified by partners. Minimum payout is 50 PKR via JazzCash/Easypaisa.',
                         style: GoogleFonts.notoSans(fontSize: 12),
                       ),
                     ),
@@ -95,7 +152,7 @@ class EarnScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildEarningsHeader(ThemeData theme, AppState appState) {
+  Widget _buildEarningsHeader(BuildContext context, ThemeData theme, AppState appState) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -126,6 +183,19 @@ class EarnScreen extends StatelessWidget {
                   '100 coins = 1 PKR (approx)',
                   style: GoogleFonts.notoSans(fontSize: 12, color: Colors.white.withValues(alpha: 0.9)),
                 ),
+                const SizedBox(height: 12),
+                ElevatedButton.icon(
+                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WithdrawScreen())),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: AppConstants.successColor,
+                    elevation: 0,
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  ),
+                  icon: const Icon(Icons.wallet, size: 16),
+                  label: const Text('Withdraw Money'),
+                ),
               ],
             ),
           ),
@@ -135,6 +205,64 @@ class EarnScreen extends StatelessWidget {
             child: const Icon(Icons.account_balance_wallet, size: 40, color: Colors.white),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildDailyCheckInCard(ThemeData theme, AppState appState) {
+    if (_loadingCheckIn) {
+      return const SizedBox(
+        height: 60,
+        child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+      );
+    }
+
+    return Card(
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: theme.colorScheme.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Colors.amber[50],
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.calendar_today, color: Colors.amber, size: 24),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Daily Check-In',
+                    style: GoogleFonts.notoSans(fontWeight: FontWeight.bold, fontSize: 15),
+                  ),
+                  Text(
+                    _canCheckIn ? 'Claim your daily 10 coins reward!' : 'Already claimed today! Return tomorrow.',
+                    style: GoogleFonts.notoSans(fontSize: 12, color: Colors.grey[600]),
+                  ),
+                ],
+              ),
+            ),
+            ElevatedButton(
+              onPressed: _canCheckIn ? () => _performCheckIn(appState) : null,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: theme.colorScheme.primary,
+                foregroundColor: Colors.white,
+                minimumSize: const Size(0, 36),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+              ),
+              child: Text(_canCheckIn ? 'Claim' : 'Claimed'),
+            ),
+          ],
+        ),
       ),
     );
   }
